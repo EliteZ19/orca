@@ -1,0 +1,560 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/EliteZ19/orca/pkg/types"
+	_ "modernc.org/sqlite"
+)
+
+type SQLiteStorage struct {
+	db *sql.DB
+}
+
+type SQLTx struct {
+	tx *sql.Tx
+}
+
+func (s *SQLiteStorage) Close() error {
+	return s.db.Close()
+}
+
+func (s *SQLiteStorage) DeployService() {
+
+}
+
+func (s *SQLiteStorage) ListServices(ctx context.Context) ([]types.Service, error) {
+	q := "SELECT * FROM services ORDER BY created_at;"
+
+	rows, err := s.db.QueryContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	var services []types.Service
+
+	for rows.Next() {
+		var env *string
+		var command *string
+		var livenessProbe *string
+		var readinessProbe *string
+		var autoscale *string
+		var createdAt *string
+		var updatedAt *string
+		var i types.Service
+		if err = rows.Scan(
+			&i.Name,
+			&i.Image,
+			&i.Replicas,
+			&i.ContainerPort,
+			&i.ServicePort,
+			&env,
+			&command,
+			&i.CpuMillis,
+			&i.MemoryBytes,
+			&i.RestartPolicy,
+			&i.PullPolicy,
+			&livenessProbe,
+			&readinessProbe,
+			&autoscale,
+			&createdAt,
+			&updatedAt,
+		); err != nil {
+			return nil, err
+		}
+
+		if createdAt != nil {
+			value, err := parseTime(*createdAt)
+			if err != nil {
+				return nil, err
+			}
+
+			i.CreatedAt = value
+		}
+
+		if updatedAt != nil {
+			value, err := parseTime(*updatedAt)
+			if err != nil {
+				return nil, err
+			}
+			i.UpdatedAt = value
+		}
+
+		if env != nil {
+			if err := json.Unmarshal([]byte(*env), &i.Env); err != nil {
+				return nil, err
+			}
+		}
+
+		if command != nil {
+			if err := json.Unmarshal([]byte(*command), &i.Command); err != nil {
+				return nil, err
+			}
+		}
+
+		if readinessProbe != nil {
+			if err := json.Unmarshal([]byte(*readinessProbe), &i.ReadinessProbe); err != nil {
+				return nil, err
+			}
+		}
+
+		if livenessProbe != nil {
+			if err := json.Unmarshal([]byte(*livenessProbe), &i.LivenessProbe); err != nil {
+				return nil, err
+			}
+		}
+
+		if autoscale != nil {
+			if err := json.Unmarshal([]byte(*autoscale), &i.Autoscale); err != nil {
+				return nil, err
+			}
+		}
+
+		services = append(services, i)
+	}
+
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return services, nil
+}
+
+func (s *SQLiteStorage) GetService() {
+
+}
+
+func (s *SQLiteStorage) DeleteService() {
+
+}
+
+func (s *SQLiteStorage) ListReplicas(ctx context.Context) ([]types.Replica, error) {
+	q := "SELECT * FROM replicas ORDER BY created_at;"
+
+	rows, err := s.db.QueryContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	var replicas []types.Replica
+
+	for rows.Next() {
+		var createdAt *string
+		var startedAt *string
+		var lastRescheduledAt *string
+		var i types.Replica
+
+		if err := rows.Scan(
+			&i.ID,
+			&i.ServiceName,
+			&i.NodeName,
+			&i.ContainerID,
+			&i.HostPort,
+			&i.Status,
+			&i.Health,
+			&i.Ready,
+			&i.RestartCount,
+			&i.RescheduleCount,
+			&lastRescheduledAt,
+			&i.ExitCode,
+			&i.Message,
+			&createdAt,
+			&startedAt,
+		); err != nil {
+			return nil, err
+		}
+
+		if lastRescheduledAt != nil {
+			value, err := parseTime(*lastRescheduledAt)
+			if err != nil {
+				return nil, err
+			}
+			i.LastRescheduledAt = &value
+		}
+
+		if createdAt != nil {
+			value, err := parseTime(*createdAt)
+			if err != nil {
+				return nil, err
+			}
+			i.CreatedAt = value
+		}
+
+		if startedAt != nil {
+			value, err := parseTime(*startedAt)
+			if err != nil {
+				return nil, err
+			}
+			i.StartedAt = &value
+		}
+
+		replicas = append(replicas, i)
+	}
+
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return replicas, nil
+}
+
+func (s *SQLiteStorage) ListReplicasByService(ctx context.Context, serviceName string) ([]types.Replica, error) {
+	q := "SELECT * FROM replicas WHERE service_name=? ORDER BY created_at;"
+
+	rows, err := s.db.QueryContext(ctx, q, serviceName)
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	var replicas []types.Replica
+
+	for rows.Next() {
+		var createdAt *string
+		var startedAt *string
+		var lastRescheduledAt *string
+		var i types.Replica
+
+		if err := rows.Scan(
+			&i.ID,
+			&i.ServiceName,
+			&i.NodeName,
+			&i.ContainerID,
+			&i.HostPort,
+			&i.Status,
+			&i.Health,
+			&i.Ready,
+			&i.RestartCount,
+			&i.RescheduleCount,
+			&lastRescheduledAt,
+			&i.ExitCode,
+			&i.Message,
+			&createdAt,
+			&startedAt,
+		); err != nil {
+			return nil, err
+		}
+
+		if lastRescheduledAt != nil {
+			value, err := parseTime(*lastRescheduledAt)
+			if err != nil {
+				return nil, err
+			}
+			i.LastRescheduledAt = &value
+		}
+
+		if createdAt != nil {
+			value, err := parseTime(*createdAt)
+			if err != nil {
+				return nil, err
+			}
+			i.CreatedAt = value
+		}
+
+		if startedAt != nil {
+			value, err := parseTime(*startedAt)
+			if err != nil {
+				return nil, err
+			}
+			i.StartedAt = &value
+		}
+
+		replicas = append(replicas, i)
+	}
+
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return replicas, nil
+}
+
+func (s *SQLiteStorage) GetReplica() {
+
+}
+
+func (s *SQLiteStorage) UpsertReplica() {
+
+}
+
+func (s *SQLiteStorage) DeleteReplica() {
+
+}
+
+func (s *SQLiteStorage) ListNodes(ctx context.Context) ([]types.Node, error) {
+	q := "SELECT * FROM nodes;"
+
+	rows, err := s.db.QueryContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	var nodes []types.Node
+
+	for rows.Next() {
+		var lastSeen *string
+		var notReadySince *string
+		var i types.Node
+		if err := rows.Scan(
+			&i.Name,
+			&i.Address,
+			&i.CapacityCpuMillis,
+			&i.CapacityMemoryBytes,
+			&i.Status,
+			&lastSeen,
+			&notReadySince,
+			&i.DockerOk,
+		); err != nil {
+			return nil, err
+		}
+
+		if lastSeen != nil {
+			value, err := parseTime(*lastSeen)
+			if err != nil {
+				return nil, err
+			}
+			i.LastSeen = value
+		}
+
+		if notReadySince != nil {
+			value, err := parseTime(*notReadySince)
+			if err != nil {
+				return nil, err
+			}
+			i.NotReadySince = &value
+		}
+
+		nodes = append(nodes, i)
+	}
+
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return nodes, nil
+}
+
+func (s *SQLiteStorage) UpsertNode() {
+
+}
+
+func (s *SQLiteStorage) MarkNodeReady() {
+
+}
+
+func (s *SQLiteStorage) MarkNodeNotReady() {
+
+}
+
+func (s *SQLiteStorage) RecordHeartBeat() {
+
+}
+
+func (s *SQLiteStorage) InsertMetric() {
+
+}
+
+func (s *SQLiteStorage) PruneOldMetrics() {
+
+}
+
+func (s *SQLiteStorage) GetToken(ctx context.Context) (string, error) {
+	var token string
+
+	q := "SELECT value FROM config WHERE key='api_token'"
+
+	row := s.db.QueryRowContext(ctx, q)
+
+	if err := row.Scan(&token); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		return "", err
+	}
+
+	return token, nil
+}
+
+func (s *SQLiteStorage) SetToken(ctx context.Context, token string) error {
+	q := "INSERT INTO config (key, value) VALUES(?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
+
+	_, err := s.db.ExecContext(ctx, q, "api_token",token)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (s *SQLiteStorage) WithTx(fn func(tx Tx) error) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	sTx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+
+	defer sTx.Rollback()
+
+	sqlTx := &SQLTx{
+		tx: sTx,
+	}
+
+	if err = fn(sqlTx); err != nil {
+		return err
+	}
+
+	return sTx.Commit()
+}
+
+func NewSQLiteStorage(dataDir string) (*SQLiteStorage, error) {
+	err := os.MkdirAll(dataDir, 0755)
+	if err != nil {
+		return nil, err
+	}
+
+	dbPath := filepath.Join(dataDir, "orca.db")
+
+	dsn := dbPath + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+
+	db.SetMaxOpenConns(1)
+
+	initialized := false
+	defer func() {
+		if !initialized {
+			db.Close()
+		}
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+
+	defer cancel()
+
+	err = db.PingContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	queries := []string{
+		`CREATE TABLE IF NOT EXISTS services (
+			name TEXT PRIMARY KEY,
+			image TEXT NOT NULL,
+			replicas INTEGER NOT NULL,
+			container_port INTEGER,
+			service_port INTEGER,
+			env_json TEXT,
+			command_json TEXT,
+			cpu_millis INTEGER NOT NULL,
+			memory_bytes INTEGER NOT NULL,
+			restart_policy TEXT NOT NULL,
+			pull_policy TEXT NOT NULL,
+			liveness_probe_json TEXT,
+			readiness_probe_json TEXT,
+			autoscale_json TEXT,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS replicas (
+			id TEXT PRIMARY KEY,
+			service_name TEXT NOT NULL,
+			node_name TEXT,
+			container_id TEXT,
+			host_port INTEGER,
+			status TEXT NOT NULL,
+			health TEXT NOT NULL,
+			ready INTEGER NOT NULL,
+			restart_count INTEGER NOT NULL,
+			reschedule_count INTEGER NOT NULL,
+			last_rescheduled_at TEXT,
+			exit_code INTEGER,
+			message TEXT,
+			created_at TEXT NOT NULL,
+			started_at TEXT
+		);`,
+		`CREATE TABLE IF NOT EXISTS nodes (
+			name TEXT PRIMARY KEY,
+			address TEXT NOT NULL,
+			capacity_cpu_millis INTEGER NOT NULL,
+			capacity_memory_bytes INTEGER NOT NULL,
+			status TEXT NOT NULL,
+			last_seen TEXT NOT NULL,
+			not_ready_since TEXT,
+			docker_ok INTEGER NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS metrics (
+			id INTEGER PRIMARY KEY,
+			replica_id TEXT NOT NULL,
+			ts TEXT NOT NULL,
+			cpu_cores REAL NOT NULL,
+			memory_bytes INTEGER NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS config (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_metrics_replica_ts
+		ON metrics (replica_id, ts);`,
+		`CREATE TABLE IF NOT EXISTS enum_values (
+			name TEXT NOT NULL,
+			value TEXT NOT NULL,
+			label TEXT NOT NULL
+		);`,
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, query := range queries {
+		if _, err := tx.ExecContext(ctx, query); err != nil {
+			tx.Rollback()
+			return nil, err
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	initialized = true
+	return &SQLiteStorage{db: db}, nil
+}
+
+func parseTime(value string) (time.Time, error) {
+	return time.Parse(time.RFC3339, value)
+}

@@ -8,7 +8,7 @@ import (
 
 func TestLoadConfig(t *testing.T) {
 	// Assuming that the config has the same values as the dafaults
-	opts := Options{}
+	opts := &Options{}
 	cfg, err := LoadConfig(opts)
 	require.NoError(t, err)
 	require.NotNil(t, cfg)
@@ -17,7 +17,7 @@ func TestLoadConfig(t *testing.T) {
 
 	server := "123.456.7.8:9001"
 	token := "qwerty@123456"
-	opts = Options{
+	opts = &Options{
 		Server: &server,
 		Token: &token,
 	}
@@ -28,7 +28,7 @@ func TestLoadConfig(t *testing.T) {
 	require.Equal(t, "qwerty@123456", cfg.Client.Token)
 
 	configPath := ""
-	opts = Options{
+	opts = &Options{
 		ConfigPath: &configPath,
 	}
 	cfg, err = LoadConfig(opts)

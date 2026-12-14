@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 
 	"github.com/spf13/cobra"
 )
@@ -22,7 +24,35 @@ var (
 		Short: "Show bearer token value",
 		Long: ``,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			println("not implemented yet")
+
+			req, err := http.NewRequest("POST", "http://localhost:9001/api/v1/token/show", nil)
+			if err != nil {
+				return err
+			}
+
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				return err
+			}
+
+			defer res.Body.Close()
+
+			if res.StatusCode > 399 && res.StatusCode < 500 {
+				fmt.Printf("This command is for the host machine only. Contact the host machine admin for API token")
+				return nil
+			}
+
+			var body struct{
+				ApiToken string `json:"api_token"`
+			}
+
+			decoder := json.NewDecoder(res.Body)
+			if err := decoder.Decode(&body); err != nil {
+				return err
+			}
+
+			fmt.Printf("\nAPI Token :%s\n", body.ApiToken)
+
 			return nil
 		},
 	}

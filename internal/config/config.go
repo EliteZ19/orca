@@ -9,7 +9,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-func LoadConfig(opts Options) (*Config, error) {
+func LoadConfig(opts *Options) (*Config, error) {
 	cfg := &Config{}
 
 	homeDir, err := os.UserHomeDir()
@@ -28,16 +28,16 @@ func LoadConfig(opts Options) (*Config, error) {
 	}
 
 	cfg.Daemon = DaemonConfig{
-		BindAddress: "0.0.0.0:9001",
-		GUIBindAddress: "127.0.0.1:9000",
+		BindAddress:      "0.0.0.0:9001",
+		GUIBindAddress:   "127.0.0.1:9000",
 		AdvertiseAddress: "192.168.1.10:9001",
-		DataDir: filepath.Join(homeDir, ".orca"),
+		DataDir:          filepath.Join(homeDir, ".orca", "data"),
 		ServicePortRange: "30000–32767",
 	}
 
 	cfg.Client = ClientConfig{
 		Server: "192.168.1.10:9001",
-		Token: "",
+		Token:  "",
 	}
 
 	data, err := os.ReadFile(path)
@@ -100,7 +100,7 @@ func LoadConfig(opts Options) (*Config, error) {
 
 	if strings.Contains(cfg.Daemon.DataDir, "$") {
 		cfg.Daemon.DataDir = os.ExpandEnv(cfg.Daemon.DataDir)
-	} else if strings.Contains(cfg.Daemon.DataDir, "%"){
+	} else if strings.Contains(cfg.Daemon.DataDir, "%") {
 		start := strings.Index(cfg.Daemon.DataDir, "%")
 		end := strings.Index(cfg.Daemon.DataDir[start+1:], "%")
 
@@ -108,7 +108,7 @@ func LoadConfig(opts Options) (*Config, error) {
 		if start != -1 && end != -1 {
 			variable = cfg.Daemon.DataDir[start+1 : start+1+end]
 		}
-		cfg.Daemon.DataDir = strings.ReplaceAll(cfg.Daemon.DataDir, "%" + variable + "%", os.Getenv(variable))
+		cfg.Daemon.DataDir = strings.ReplaceAll(cfg.Daemon.DataDir, "%"+variable+"%", os.Getenv(variable))
 	}
 
 	// fmt.Printf("\n%#v\n", cfg)
