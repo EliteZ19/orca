@@ -22,6 +22,23 @@ type MapTx struct {
 	nodes    map[string]types.Node
 }
 
+func (mTx *MapTx) UpdateNodeHeartBeat(ctx context.Context, nodeName string, dockerOk bool) error {
+
+	return nil
+}
+
+func (mTx *MapTx) InsertReplica(ctx context.Context, replica types.Replica) (*types.Replica, error) {
+
+	var i types.Replica
+
+	return &i, nil
+}
+
+func (mTx *MapTx) UpdateReplicaHeartBeat(ctx context.Context, replica types.Replica) error {
+
+	return nil
+}
+
 func (m *MapStorage) DeployService() {
 
 }
@@ -120,8 +137,33 @@ func (m *MapStorage) ListNodes(ctx context.Context) ([]types.Node, error) {
 	return nodes, nil
 }
 
-func (m *MapStorage) UpsertNode() {
+func (m *MapStorage) GetNode(ctx context.Context, nodeName string) (types.Node, error) {
+	if err := ctx.Err(); err != nil {
+		return types.Node{}, err
+	}
 
+	m.mu.RLock()
+
+	defer m.mu.RUnlock()
+
+	var node types.Node
+
+	node = m.nodes[nodeName]
+
+	return node, nil
+}
+
+func (m *MapStorage) UpsertNode(ctx context.Context, node types.Node) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+
+	m.nodes[node.Name] = node
+
+	m.mu.Unlock()
+
+	return nil
 }
 
 func (m *MapStorage) MarkNodeReady() {
@@ -132,8 +174,16 @@ func (m *MapStorage) MarkNodeNotReady() {
 
 }
 
-func (m *MapStorage) RecordHeartBeat() {
+func (m *MapStorage) RecordHeartBeat(ctx context.Context, node types.Node, replicas []types.Replica) error {
 
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+
+	defer m.mu.Unlock()
+
+	return nil
 }
 
 func (m *MapStorage) InsertMetric() {

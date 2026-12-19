@@ -43,6 +43,11 @@ func NewAPIServer(serverOpt ServerOptions) (*http.Server, error) {
 
 	mux.HandleFunc("GET /api/v1/ping", apiCfg.pingHandler)
 	mux.Handle("POST /api/v1/token/show", apiCfg.middlewareIsLoopBack(http.HandlerFunc(apiCfg.showTokenHandler)))
+	mux.Handle("POST /api/v1/nodes/register", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.registerHandler)))
+	mux.Handle("POST /api/v1/nodes/{name}/heartbeat", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.heartBeatHandler)))
+	mux.Handle("GET /api/v1/nodes", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.listNodesHandler)))
+	mux.Handle("GET /api/v1/nodes/{name}", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.getNodeHandler)))
+	mux.Handle("DELETE /api/v1/nodes/{name}", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.deleteNodeHandler)))
 
 	return server, nil
 }

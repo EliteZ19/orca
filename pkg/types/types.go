@@ -89,7 +89,7 @@ type Service struct {
 }
 
 type Replica struct {
-	ID                string       `json:"id"`
+	ID                int          `json:"id"`
 	ServiceName       string       `json:"service_name"`
 	NodeName          *string      `json:"node_name,omitempty"`
 	ContainerID       *string      `json:"container_id,omitempty"`
@@ -103,7 +103,7 @@ type Replica struct {
 	RescheduleCount   int          `json:"reschedule_count"`
 	LastRescheduledAt *time.Time   `json:"last_rescheduled_at,omitempty"`
 	ExitCode          *int         `json:"exit_code,omitempty"`
-	Message           *string       `json:"message,omitempty"`
+	Message           *string      `json:"message,omitempty"`
 	CreatedAt         time.Time    `json:"created_at"`
 	StartedAt         *time.Time   `json:"started_at,omitempty"`
 }
@@ -133,9 +133,15 @@ type Probe struct {
 }
 
 type Metric struct {
-	ID          string    `json:"id"`
+	ID          int       `json:"id"`
 	ReplicaID   string    `json:"replica_id"`
 	Ts          time.Time `json:"ts"`
 	CpuCores    float64   `json:"cpu_cores"`
 	MemoryBytes int64     `json:"memory_bytes"`
+}
+
+type HeartBeat struct {
+	Address  string    `json:"address"`
+	DockerOk bool      `json:"docker_ok"`
+	Replicas []Replica `json:"replicas"`
 }

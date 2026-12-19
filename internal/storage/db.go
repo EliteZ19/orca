@@ -21,6 +21,34 @@ type SQLTx struct {
 	tx *sql.Tx
 }
 
+func (sTx *SQLTx) UpdateNodeHeartBeat(ctx context.Context, nodeName string, dockerOk bool) error {
+	q := "UPDATE nodes SET last_seen=?, docker_ok=? WHERE name=?;"
+
+	if _, err := sTx.tx.ExecContext(ctx, q, formatTime(time.Now()), dockerOk, nodeName); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (sTx *SQLTx) InsertReplica(ctx context.Context, replica types.Replica) (*types.Replica, error) {
+	// q := "INSERT INTO replicas ()"
+	
+	var i types.Replica
+
+	return &i, nil
+}
+
+func (sTx *SQLTx) UpdateReplicaHeartBeat(ctx context.Context, replica types.Replica) error {
+	q := "UPDATE replicas SET status=?, health=?, ready=?, restart_count=? WHERE container_id=?;"
+
+	if _, err := sTx.tx.ExecContext(ctx, q, replica.Status, replica.Health, replica.Ready, replica.RestartCount, *replica.ContainerID); err != nil {
+		return err
+	}
+
+	return nil
+}
+
 func (s *SQLiteStorage) Close() error {
 	return s.db.Close()
 }
@@ -362,20 +390,143 @@ func (s *SQLiteStorage) ListNodes(ctx context.Context) ([]types.Node, error) {
 	return nodes, nil
 }
 
-func (s *SQLiteStorage) UpsertNode() {
+func (s *SQLiteStorage) GetNode(ctx context.Context, nodeName string) (*types.Node, error) {
+	q := "SELECT * FROM nodes WHERE name=?;"
 
+	row := s.db.QueryRowContext(ctx, q, nodeName)
+
+	var lastSeen *string
+	var notReadySince *string
+	var i types.Node
+	if err := row.Scan(
+		&i.Name,
+		&i.Address,
+		&i.CapacityCpuMillis,
+		&i.CapacityMemoryBytes,
+		&i.Status,
+		&lastSeen,
+		&notReadySince,
+		&i.DockerOk,
+	); err != nil {
+		return nil, err
+	}
+
+	if lastSeen != nil {
+		value, err := parseTime(*lastSeen)
+		if err != nil {
+			return nil, err
+		}
+		i.LastSeen = value
+	}
+
+	if notReadySince != nil {
+		value, err := parseTime(*notReadySince)
+		if err != nil {
+			return nil, err
+		}
+		i.NotReadySince = &value
+	}
+
+	return &i, nil
 }
 
-func (s *SQLiteStorage) MarkNodeReady() {
+func (s *SQLiteStorage) DeleteNode(ctx context.Context, nodeName string) error {
+	q := "DELETE FROM nodes WHERE name=?;"
 
+	if _, err := s.db.ExecContext(ctx, q, nodeName); err != nil {
+		return err
+	}
+
+	return nil
 }
 
-func (s *SQLiteStorage) MarkNodeNotReady() {
+func (s *SQLiteStorage) UpsertNode(ctx context.Context, node types.Node) (*types.Node, error) {
+	q := "INSERT INTO nodes (name, address, capacity_cpu_millis, capacity_memory_bytes, status, last_seen, not_ready_since, docker_ok) VALUES(?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET capacity_cpu_millis = excluded.capacity_cpu_millis, capacity_memory_bytes = excluded.capacity_memory_bytes, last_seen = excluded.last_seen RETURNING *;"
 
+	var notReadySince *string
+
+	if node.NotReadySince != nil {
+		value := formatTime(*node.NotReadySince)
+		notReadySince = &value
+	}
+
+	lastSeen := formatTime(node.LastSeen)
+
+	row := s.db.QueryRowContext(ctx,
+		q,
+		node.Name,
+		node.Address,
+		node.CapacityCpuMillis,
+		node.CapacityMemoryBytes,
+		node.Status,
+		lastSeen,
+		notReadySince,
+		node.DockerOk,
+	)
+	var i types.Node
+	if err := row.Scan(
+		&i.Name,
+		&i.Address,
+		&i.CapacityCpuMillis,
+		&i.CapacityMemoryBytes,
+		&i.Status,
+		&lastSeen,
+		&notReadySince,
+		&i.DockerOk,
+	); err != nil {
+		return nil, err
+	}
+
+	value, err := parseTime(lastSeen)
+	if err != nil {
+		return nil, err
+	}
+	i.LastSeen = value
+
+	if notReadySince != nil {
+		value, err := parseTime(*notReadySince)
+		if err != nil {
+			return nil, err
+		}
+		i.NotReadySince = &value
+	}
+	return &i, nil
 }
 
-func (s *SQLiteStorage) RecordHeartBeat() {
+func (s *SQLiteStorage) MarkNodeReady(ctx context.Context, nodeName string) error {
+	q := "UPDATE nodes SET status=?, not_ready_since=NULL WHERE name=?;"
 
+	if _, err := s.db.ExecContext(ctx, q, types.Ready, nodeName); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (s *SQLiteStorage) MarkNodeNotReady(ctx context.Context, nodeName string) error {
+	q := "UPDATE nodes SET status=?, not_ready_since=? WHERE name=?;"
+
+	if _, err := s.db.ExecContext(ctx, q, types.NotReady, formatTime(time.Now()), nodeName); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (s *SQLiteStorage) RecordHeartBeat(ctx context.Context, nodeName string, heartBeat types.HeartBeat) error {
+	return s.WithTx(func(tx Tx) error {
+		if err := tx.UpdateNodeHeartBeat(ctx, nodeName, heartBeat.DockerOk); err != nil {
+			return err
+		}
+
+		for _, replica := range heartBeat.Replicas {
+			if err := tx.UpdateReplicaHeartBeat(ctx, replica); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
 }
 
 func (s *SQLiteStorage) InsertMetric() {
@@ -389,7 +540,7 @@ func (s *SQLiteStorage) PruneOldMetrics() {
 func (s *SQLiteStorage) GetToken(ctx context.Context) (string, error) {
 	var token string
 
-	q := "SELECT value FROM config WHERE key='api_token'"
+	q := "SELECT value FROM config WHERE key='api_token';"
 
 	row := s.db.QueryRowContext(ctx, q)
 
@@ -404,9 +555,9 @@ func (s *SQLiteStorage) GetToken(ctx context.Context) (string, error) {
 }
 
 func (s *SQLiteStorage) SetToken(ctx context.Context, token string) error {
-	q := "INSERT INTO config (key, value) VALUES(?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
+	q := "INSERT INTO config (key, value) VALUES(?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value;"
 
-	_, err := s.db.ExecContext(ctx, q, "api_token",token)
+	_, err := s.db.ExecContext(ctx, q, "api_token", token)
 	if err != nil {
 		return err
 	}
@@ -489,7 +640,7 @@ func NewSQLiteStorage(dataDir string) (*SQLiteStorage, error) {
 			updated_at TEXT NOT NULL
 		);`,
 		`CREATE TABLE IF NOT EXISTS replicas (
-			id TEXT PRIMARY KEY,
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			service_name TEXT NOT NULL,
 			node_name TEXT,
 			container_id TEXT,
@@ -516,8 +667,8 @@ func NewSQLiteStorage(dataDir string) (*SQLiteStorage, error) {
 			docker_ok INTEGER NOT NULL
 		);`,
 		`CREATE TABLE IF NOT EXISTS metrics (
-			id INTEGER PRIMARY KEY,
-			replica_id TEXT NOT NULL,
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			replica_id INTEGER NOT NULL,
 			ts TEXT NOT NULL,
 			cpu_cores REAL NOT NULL,
 			memory_bytes INTEGER NOT NULL
@@ -528,11 +679,6 @@ func NewSQLiteStorage(dataDir string) (*SQLiteStorage, error) {
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_metrics_replica_ts
 		ON metrics (replica_id, ts);`,
-		`CREATE TABLE IF NOT EXISTS enum_values (
-			name TEXT NOT NULL,
-			value TEXT NOT NULL,
-			label TEXT NOT NULL
-		);`,
 	}
 
 	tx, err := db.BeginTx(ctx, nil)
@@ -557,4 +703,8 @@ func NewSQLiteStorage(dataDir string) (*SQLiteStorage, error) {
 
 func parseTime(value string) (time.Time, error) {
 	return time.Parse(time.RFC3339, value)
+}
+
+func formatTime(value time.Time) string {
+	return value.Format(time.RFC3339)
 }

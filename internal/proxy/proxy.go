@@ -96,7 +96,7 @@ func (e *EndpointProvider) RefreshEndpoints(ctx context.Context) ([]Endpoint, er
 }
 
 type Endpoint struct {
-	ReplicaID   string
+	ReplicaID   int
 	HostPort    int
 	NodeAddress string
 }
@@ -426,9 +426,7 @@ func CreateListners(provider *EndpointProvider, listener *Listener, ctx context.
 			defer serviceConn.Close()
 
 			wg := sync.WaitGroup{}
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				if _, err := io.Copy(userConn, serviceConn); err != nil {
 					log.Printf("%v", err)
 				}
@@ -437,11 +435,9 @@ func CreateListners(provider *EndpointProvider, listener *Listener, ctx context.
 						log.Printf("%v", err)
 					}
 				}
-			}()
+			})
 
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				if _, err := io.Copy(serviceConn, userConn); err != nil {
 					log.Printf("%v", err)
 				}
@@ -450,7 +446,7 @@ func CreateListners(provider *EndpointProvider, listener *Listener, ctx context.
 						log.Printf("%v", err)
 					}
 				}
-			}()
+			})
 
 			wg.Wait()
 

@@ -6,9 +6,12 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 
+	"github.com/EliteZ19/orca/internal/service"
 	"github.com/EliteZ19/orca/internal/storage"
 	"github.com/EliteZ19/orca/pkg/bitmap"
+	"github.com/EliteZ19/orca/pkg/types"
 )
 
 type apiConfig struct {
@@ -41,7 +44,7 @@ func (cfg *apiConfig) middlewareAuth(next http.Handler) http.Handler {
 		clientToken, err := GetBearerToken(r)
 		if err != nil {
 			log.Printf("%v", err)
-			sendReponse(w, http.StatusInternalServerError, nil)
+			sendReponse(w, http.StatusUnauthorized, nil)
 			return
 		}
 
@@ -59,10 +62,102 @@ func (cfg *apiConfig) middlewareAuth(next http.Handler) http.Handler {
 	})
 }
 
+func (cfg *apiConfig) listNodesHandler(w http.ResponseWriter, r *http.Request) {
+
+	payload, code, err := service.ListNodes(cfg.storage, r.Context())
+	if err != nil {
+		log.Printf("%v", err)
+	}
+
+	sendReponse(w, code, payload)
+}
+
+func (cfg *apiConfig) getNodeHandler(w http.ResponseWriter, r *http.Request) {
+	nodeName := r.PathValue("name")
+
+	payload, code, err := service.GetNode(cfg.storage, r.Context(), nodeName)
+	if err != nil {
+		log.Printf("%v", err)
+	} else if payload == nil {
+		payload := []byte("{}")
+		sendReponse(w, code, payload)
+		return
+	}
+
+	sendReponse(w, code, payload)
+}
+
+func (cfg *apiConfig) deleteNodeHandler(w http.ResponseWriter, r *http.Request) {
+	nodeName := r.PathValue("name")
+	
+	code, err := service.DeleteNode(cfg.storage, r.Context(), nodeName)
+	if err != nil {
+		log.Printf("%v", err)
+	}
+
+	sendReponse(w, code, nil)
+}
+
+func (cfg *apiConfig) registerHandler(w http.ResponseWriter, r *http.Request) {
+	node := types.Node{}
+
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		log.Printf("%v", err)
+		sendReponse(w, http.StatusInternalServerError, nil)
+		return
+	}
+	node.Address = host
+
+	if err := getRequest(r, &node); err != nil {
+		log.Printf("%v", err)
+		sendReponse(w, http.StatusBadRequest, nil)
+		return
+	}
+
+	if _, err := netip.ParseAddr(node.Address); err != nil {
+		sendReponse(w, http.StatusBadRequest, nil)
+		return
+	}
+
+	payload, code, err := service.RegisterNode(cfg.storage, r.Context(), node)
+	if err != nil {
+		log.Printf("%s", err)
+	} else {
+		log.Printf("Node Registered Successfully: %s (%s)", node.Name, node.Address)
+	}
+
+	sendReponse(w, code, payload)
+}
+
+func (cfg *apiConfig) heartBeatHandler(w http.ResponseWriter, r *http.Request) {
+	nodeName := r.PathValue("name")
+
+	var heartBeat types.HeartBeat
+
+	if err := getRequest(r, &heartBeat); err != nil {
+		log.Printf("%v", err)
+		sendReponse(w, http.StatusBadRequest, nil)
+		return
+	}
+
+	if _, err := netip.ParseAddr(heartBeat.Address); err != nil {
+		sendReponse(w, http.StatusBadRequest, nil)
+		return
+	}
+
+	code, err := service.NodeHeartBeat(cfg.storage, r.Context(), nodeName, heartBeat)
+	if err != nil {
+		log.Printf("%v", err)
+	}
+
+	sendReponse(w, code, nil)
+}
+
 func (cfg *apiConfig) showTokenHandler(w http.ResponseWriter, r *http.Request) {
 	token, err := cfg.storage.GetToken(r.Context())
 	if err != nil {
-		log.Printf("%v", err)
+		log.Printf("%s : %v", r.RemoteAddr, err)
 		sendReponse(w, http.StatusInternalServerError, nil)
 		return
 	}
@@ -72,7 +167,7 @@ func (cfg *apiConfig) showTokenHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	payload := struct{
+	payload := struct {
 		ApiToken string `json:"api_token"`
 	}{
 		ApiToken: token,
@@ -89,6 +184,12 @@ func (cfg *apiConfig) pingHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sendReponse(w, http.StatusOK, payload)
+}
+
+func getRequest(r *http.Request, v any) error {
+	defer r.Body.Close()
+	decoder := json.NewDecoder(r.Body)
+	return decoder.Decode(v)
 }
 
 func sendReponse(w http.ResponseWriter, code int, payload any) {

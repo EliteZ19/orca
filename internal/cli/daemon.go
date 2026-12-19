@@ -13,6 +13,7 @@ import (
 	"github.com/EliteZ19/orca/internal/api"
 	"github.com/EliteZ19/orca/internal/config"
 	"github.com/EliteZ19/orca/internal/gui"
+	"github.com/EliteZ19/orca/internal/liveness"
 	"github.com/EliteZ19/orca/internal/proxy"
 	"github.com/EliteZ19/orca/internal/storage"
 	"github.com/EliteZ19/orca/pkg/bitmap"
@@ -27,6 +28,9 @@ var (
 		RunE: func(cmd *cobra.Command, args []string) error {
 
 			opts, err := initParams(cmd)
+			if err != nil {
+				return err
+			}
 
 			cfg, err := config.LoadConfig(opts)
 			if err != nil {
@@ -111,6 +115,8 @@ var (
 			cTime := time.Now()
 			graceTime := cTime.Add(3 * time.Second)
 			go proxy.ManageListners(ctx, storage, graceTime)
+
+			go liveness.LivenessLoop(ctx, storage)
 
 			// NOTE: closing servers
 			<-ctx.Done()

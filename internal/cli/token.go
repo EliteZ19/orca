@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 
 	"github.com/spf13/cobra"
@@ -37,8 +38,11 @@ var (
 
 			defer res.Body.Close()
 
-			if res.StatusCode > 399 && res.StatusCode < 500 {
-				fmt.Printf("This command is for the host machine only. Contact the host machine admin for API token")
+			if res.StatusCode == 401 {
+				log.Printf("This command is for the host machine only. Contact the host machine admin for API token")
+				return nil
+			} else if res.StatusCode > 399 {
+				log.Printf("Error: status code %d", res.StatusCode)
 				return nil
 			}
 
@@ -51,7 +55,7 @@ var (
 				return err
 			}
 
-			fmt.Printf("\nAPI Token :%s\n", body.ApiToken)
+			fmt.Printf("\nAPI Token : %s\n", body.ApiToken)
 
 			return nil
 		},

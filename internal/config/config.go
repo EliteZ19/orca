@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,18 @@ import (
 
 	"go.yaml.in/yaml/v3"
 )
+
+func PrintStruct(v any) error {
+
+	pretty, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	fmt.Println(string(pretty))
+
+	return nil
+}
 
 func LoadConfig(opts *Options) (*Config, error) {
 	cfg := &Config{}

@@ -1,7 +1,10 @@
 package bitmap
 
+import "sync"
+
 type Bitmap struct {
 	bits []uint64
+	mu   sync.RWMutex
 }
 
 func NewBitMap(size int) *Bitmap {
@@ -11,22 +14,30 @@ func NewBitMap(size int) *Bitmap {
 }
 
 func (b *Bitmap) IsUsed(index int) bool {
+	b.mu.RLock()
 	word := index / 64
 	bit := index % 64
 
-	return b.bits[word] & (1<<bit) != 0
+	value := b.bits[word]&(1<<bit) != 0
+	b.mu.RUnlock()
+
+	return value
 }
 
 func (b *Bitmap) MarkUsed(index int) {
+	b.mu.Lock()
 	word := index / 64
 	bit := index % 64
 
-	b.bits[word] |= (1<<bit)
+	b.bits[word] |= (1 << bit)
+	b.mu.Unlock()
 }
 
 func (b *Bitmap) MarkFree(index int) {
+	b.mu.Lock()
 	word := index / 64
 	bit := index % 64
 
-	b.bits[word] &^= (1<<bit)
+	b.bits[word] &^= (1 << bit)
+	b.mu.Unlock()
 }

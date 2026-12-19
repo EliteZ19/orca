@@ -15,14 +15,15 @@ type Storage interface {
 	ListReplicas(context.Context) ([]types.Replica, error)
 	ListReplicasByService(context.Context, string) ([]types.Replica, error)
 	GetReplica()
-	UpsertReplica()
 	DeleteReplica()
 
 	ListNodes(context.Context) ([]types.Node, error)
-	UpsertNode()
-	MarkNodeReady()
-	MarkNodeNotReady()
-	RecordHeartBeat()
+	GetNode(context.Context, string) (*types.Node, error)
+	DeleteNode(context.Context, string) error
+	UpsertNode(context.Context, types.Node) (*types.Node, error)
+	MarkNodeReady(context.Context, string) error
+	MarkNodeNotReady(context.Context, string) error
+	RecordHeartBeat(context.Context, string, types.HeartBeat) error
 
 	InsertMetric()
 	PruneOldMetrics()
@@ -34,4 +35,7 @@ type Storage interface {
 }
 
 type Tx interface {
+	UpdateNodeHeartBeat(context.Context, string, bool) error
+	InsertReplica(context.Context, types.Replica) (*types.Replica, error)
+	UpdateReplicaHeartBeat(context.Context, types.Replica) error
 }
