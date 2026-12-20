@@ -95,8 +95,6 @@ type Replica struct {
 	ContainerID       *string      `json:"container_id,omitempty"`
 	HostPort          *int         `json:"host_port,omitempty"`
 	Status            PodStatus    `json:"status"`
-	CpuMillis         int64        `json:"cpu_millis"`
-	MemoryBytes       int64        `json:"memory_bytes"`
 	Health            HealthStatus `json:"health"`
 	Ready             bool         `json:"ready"`
 	RestartCount      int          `json:"restart_count"`

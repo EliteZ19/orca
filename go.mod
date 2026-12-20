@@ -3,9 +3,12 @@ module github.com/EliteZ19/orca
 go 1.26.3
 
 require (
+	github.com/EliteZ19/orca/pkg/bitmap v0.0.0-20261220144438-2efe73f1ec97
+	github.com/EliteZ19/orca/pkg/types v0.0.0-20261220144438-2efe73f1ec97
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	go.yaml.in/yaml/v3 v3.0.6
+	modernc.org/sqlite v1.63.0
 )
 
 require (
@@ -20,5 +23,4 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
-	modernc.org/sqlite v1.63.0 // indirect
 )

@@ -7,7 +7,9 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 
+	"github.com/EliteZ19/orca/internal/scheduler"
 	"github.com/EliteZ19/orca/internal/service"
 	"github.com/EliteZ19/orca/internal/storage"
 	"github.com/EliteZ19/orca/pkg/bitmap"
@@ -18,6 +20,7 @@ type apiConfig struct {
 	storage storage.Storage
 	portMap *bitmap.Bitmap
 	token   string
+	sched   *scheduler.Scheduler
 }
 
 func (cfg *apiConfig) middlewareIsLoopBack(next http.Handler) http.Handler {
@@ -62,6 +65,106 @@ func (cfg *apiConfig) middlewareAuth(next http.Handler) http.Handler {
 	})
 }
 
+func (cfg *apiConfig) listServicesHandler(w http.ResponseWriter, r *http.Request) {
+
+	payload, code, err := service.ListServices(cfg.storage, r.Context())
+	if err != nil {
+		log.Printf("%v", err)
+	}
+
+	sendReponse(w, code, payload)
+}
+
+func (cfg *apiConfig) getServiceHandler(w http.ResponseWriter, r *http.Request) {
+	serviceName := r.PathValue("name")
+
+	payload, code, err := service.GetService(cfg.storage, r.Context(), serviceName)
+	if err != nil {
+		log.Printf("%v", err)
+	} else if payload == nil {
+		payload := []byte("{}")
+		sendReponse(w, code, payload)
+		return
+	}
+
+	sendReponse(w, code, payload)
+}
+
+func (cfg *apiConfig) deployServiceHandler(w http.ResponseWriter, r *http.Request) {
+	body := types.Service{}
+
+	if err := getRequest(r, &body); err != nil {
+		log.Printf("%v", err)
+		sendReponse(w, http.StatusBadRequest, nil)
+		return
+	}
+
+	code, err := service.DeployService(cfg.storage, r.Context(), cfg.portMap, cfg.sched, body)
+	if err != nil {
+		log.Printf("%v", err)
+	}
+
+	sendReponse(w, code, nil)
+}
+
+func (cfg *apiConfig) deleteServiceHandler(w http.ResponseWriter, r *http.Request) {
+	serviceName := r.PathValue("name")
+
+	code, err := service.DeleteService(cfg.storage, r.Context(), serviceName)
+	if err != nil {
+		log.Printf("%v", err)
+	}
+
+	sendReponse(w, code, nil)
+}
+
+func (cfg *apiConfig) listReplicasHandler(w http.ResponseWriter, r *http.Request) {
+
+	payload, code, err := service.ListReplicas(cfg.storage, r.Context())
+	if err != nil {
+		log.Printf("%v", err)
+	}
+
+	sendReponse(w, code, payload)
+}
+
+func (cfg *apiConfig) getReplicaHandler(w http.ResponseWriter, r *http.Request) {
+	replicaID, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		log.Printf("%v", err)
+		sendReponse(w, http.StatusInternalServerError, nil)
+		return
+	}
+
+	payload, code, err := service.GetReplica(cfg.storage, r.Context(), replicaID)
+	if err != nil {
+		log.Printf("%v", err)
+	} else if payload == nil {
+		payload := []byte("{}")
+		sendReponse(w, code, payload)
+		return
+	}
+
+	sendReponse(w, code, payload)
+
+}
+
+func (cfg *apiConfig) deleteReplicaHandler(w http.ResponseWriter, r *http.Request) {
+	replicaID, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		log.Printf("%v", err)
+		sendReponse(w, http.StatusInternalServerError, nil)
+		return
+	}
+
+	code, err := service.DeleteReplica(cfg.storage, r.Context(), replicaID)
+	if err != nil {
+		log.Printf("%v", err)
+	}
+
+	sendReponse(w, code, nil)
+}
+
 func (cfg *apiConfig) listNodesHandler(w http.ResponseWriter, r *http.Request) {
 
 	payload, code, err := service.ListNodes(cfg.storage, r.Context())
@@ -89,7 +192,7 @@ func (cfg *apiConfig) getNodeHandler(w http.ResponseWriter, r *http.Request) {
 
 func (cfg *apiConfig) deleteNodeHandler(w http.ResponseWriter, r *http.Request) {
 	nodeName := r.PathValue("name")
-	
+
 	code, err := service.DeleteNode(cfg.storage, r.Context(), nodeName)
 	if err != nil {
 		log.Printf("%v", err)

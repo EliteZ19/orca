@@ -11,9 +11,9 @@ import (
 
 var (
 	tokenCmd = &cobra.Command{
-		Use: "token",
+		Use:   "token",
 		Short: "Token related commands of orca cli",
-		Long: `Token related commands of orca cli`,
+		Long:  `Token related commands of orca cli`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fmt.Println(cmd.Long)
 			return nil
@@ -21,9 +21,9 @@ var (
 	}
 
 	showCmd = &cobra.Command{
-		Use: "show",
+		Use:   "show",
 		Short: "Show bearer token value",
-		Long: ``,
+		Long:  ``,
 		RunE: func(cmd *cobra.Command, args []string) error {
 
 			req, err := http.NewRequest("POST", "http://localhost:9001/api/v1/token/show", nil)
@@ -46,7 +46,7 @@ var (
 				return nil
 			}
 
-			var body struct{
+			var body struct {
 				ApiToken string `json:"api_token"`
 			}
 

@@ -27,6 +27,13 @@ func (mTx *MapTx) UpdateNodeHeartBeat(ctx context.Context, nodeName string, dock
 	return nil
 }
 
+func (mTx *MapTx) InsertService(ctx context.Context, service types.Service) (*types.Service, error) {
+
+	var i types.Service
+
+	return &i, nil
+}
+
 func (mTx *MapTx) InsertReplica(ctx context.Context, replica types.Replica) (*types.Replica, error) {
 
 	var i types.Replica

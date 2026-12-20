@@ -31,10 +31,222 @@ func (sTx *SQLTx) UpdateNodeHeartBeat(ctx context.Context, nodeName string, dock
 	return nil
 }
 
+func (sTx *SQLTx) InsertService(ctx context.Context, service types.Service) (*types.Service, error) {
+	q := "INSERT INTO services (name, image, replicas, container_port, service_port, env_json, command_json, cpu_millis, memory_bytes, restart_policy, pull_policy, liveness_probe_json, readiness_probe_json, autoscale_json, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;"
+
+	var envJson *string
+	if service.Env != nil {
+		json, err := json.Marshal(service.Env)
+		if err != nil {
+			return nil, err
+		}
+		stringVal := string(json)
+		envJson = &stringVal
+	}
+
+	var commandJson *string
+	if service.Command != nil {
+		json, err := json.Marshal(service.Command)
+		if err != nil {
+			return nil, err
+		}
+		stringVal := string(json)
+		commandJson = &stringVal
+	}
+
+	var livenessProbeJson *string
+	if service.LivenessProbe != nil {
+		json, err := json.Marshal(service.LivenessProbe)
+		if err != nil {
+			return nil, err
+		}
+		stringVal := string(json)
+		livenessProbeJson = &stringVal
+	}
+
+	var readinessProbeJson *string
+	if service.ReadinessProbe != nil {
+		json, err := json.Marshal(service.ReadinessProbe)
+		if err != nil {
+			return nil, err
+		}
+		stringVal := string(json)
+		readinessProbeJson = &stringVal
+	}
+
+	var autoscaleJson *string
+	if service.Autoscale != nil {
+		json, err := json.Marshal(service.Autoscale)
+		if err != nil {
+			return nil, err
+		}
+		stringVal := string(json)
+		autoscaleJson = &stringVal
+	}
+
+	row := sTx.tx.QueryRowContext(ctx,
+		q,
+		service.Name,
+		service.Image,
+		service.Replicas,
+		service.ContainerPort,
+		service.ServicePort,
+		envJson,
+		commandJson,
+		service.CpuMillis,
+		service.MemoryBytes,
+		service.RestartPolicy,
+		service.PullPolicy,
+		livenessProbeJson,
+		readinessProbeJson,
+		autoscaleJson,
+		formatTime(time.Now()),
+		formatTime(time.Now()),
+	)
+
+	var i types.Service
+
+	var env *string
+	var command *string
+	var livenessProbe *string
+	var readinessProbe *string
+	var autoscale *string
+	var createdAt *string
+	var updatedAt *string
+
+	if err := row.Scan(
+		&i.Name,
+		&i.Image,
+		&i.Replicas,
+		&i.ContainerPort,
+		&i.ServicePort,
+		&env,
+		&command,
+		&i.CpuMillis,
+		&i.MemoryBytes,
+		&i.RestartPolicy,
+		&i.PullPolicy,
+		&livenessProbe,
+		&readinessProbe,
+		&autoscale,
+		&createdAt,
+		&updatedAt,
+	); err != nil {
+		return nil, err
+	}
+
+	if createdAt != nil {
+		value, err := parseTime(*createdAt)
+		if err != nil {
+			return nil, err
+		}
+
+		i.CreatedAt = value
+	}
+
+	if updatedAt != nil {
+		value, err := parseTime(*updatedAt)
+		if err != nil {
+			return nil, err
+		}
+		i.UpdatedAt = value
+	}
+
+	if env != nil {
+		if err := json.Unmarshal([]byte(*env), &i.Env); err != nil {
+			return nil, err
+		}
+	}
+
+	if command != nil {
+		if err := json.Unmarshal([]byte(*command), &i.Command); err != nil {
+			return nil, err
+		}
+	}
+
+	if readinessProbe != nil {
+		if err := json.Unmarshal([]byte(*readinessProbe), &i.ReadinessProbe); err != nil {
+			return nil, err
+		}
+	}
+
+	if livenessProbe != nil {
+		if err := json.Unmarshal([]byte(*livenessProbe), &i.LivenessProbe); err != nil {
+			return nil, err
+		}
+	}
+
+	if autoscale != nil {
+		if err := json.Unmarshal([]byte(*autoscale), &i.Autoscale); err != nil {
+			return nil, err
+		}
+	}
+	return &i, nil
+}
+
 func (sTx *SQLTx) InsertReplica(ctx context.Context, replica types.Replica) (*types.Replica, error) {
-	// q := "INSERT INTO replicas ()"
-	
+	q := "INSERT INTO replicas (service_name, status, health, ready, restart_count, reschedule_count, created_at) VALUES(?, ?, ?, ?, ?, ?, ?) RETURNING *;"
+
+	row := sTx.tx.QueryRowContext(ctx,
+		q,
+		replica.ServiceName,
+		replica.Status,
+		replica.Health,
+		replica.Ready,
+		replica.RestartCount,
+		replica.RescheduleCount,
+		formatTime(time.Now()),
+	)
+
 	var i types.Replica
+
+	var createdAt *string
+	var startedAt *string
+	var lastRescheduledAt *string
+
+	if err := row.Scan(
+		&i.ID,
+		&i.ServiceName,
+		&i.NodeName,
+		&i.ContainerID,
+		&i.HostPort,
+		&i.Status,
+		&i.Health,
+		&i.Ready,
+		&i.RestartCount,
+		&i.RescheduleCount,
+		&lastRescheduledAt,
+		&i.ExitCode,
+		&i.Message,
+		&createdAt,
+		&startedAt,
+	); err != nil {
+		return nil, err
+	}
+
+	if lastRescheduledAt != nil {
+		value, err := parseTime(*lastRescheduledAt)
+		if err != nil {
+			return nil, err
+		}
+		i.LastRescheduledAt = &value
+	}
+
+	if createdAt != nil {
+		value, err := parseTime(*createdAt)
+		if err != nil {
+			return nil, err
+		}
+		i.CreatedAt = value
+	}
+
+	if startedAt != nil {
+		value, err := parseTime(*startedAt)
+		if err != nil {
+			return nil, err
+		}
+		i.StartedAt = &value
+	}
 
 	return &i, nil
 }
@@ -53,8 +265,35 @@ func (s *SQLiteStorage) Close() error {
 	return s.db.Close()
 }
 
-func (s *SQLiteStorage) DeployService() {
+func (s *SQLiteStorage) DeployService(ctx context.Context, service types.Service, replicas []types.Replica) (*types.Service, []types.Replica, error) {
 
+	resultList := make([]types.Replica, 0)
+
+	serviceRes := &types.Service{}
+
+	if err := s.WithTx(func(tx Tx) error {
+		res, err := tx.InsertService(ctx, service)
+		if err != nil {
+			return err
+		}
+
+		serviceRes = res
+
+		for _, replica := range replicas {
+			replica, err := tx.InsertReplica(ctx, replica)
+			if err != nil {
+				return err
+			}
+
+			resultList = append(resultList, *replica)
+		}
+
+		return nil
+	}); err != nil {
+		return nil, nil, err
+	}
+
+	return serviceRes, resultList, nil
 }
 
 func (s *SQLiteStorage) ListServices(ctx context.Context) ([]types.Service, error) {
@@ -159,12 +398,101 @@ func (s *SQLiteStorage) ListServices(ctx context.Context) ([]types.Service, erro
 	return services, nil
 }
 
-func (s *SQLiteStorage) GetService() {
+func (s *SQLiteStorage) GetService(ctx context.Context, serviceName string) (*types.Service, error) {
 
+	q := "SELECT * FROM services WHERE name=?;"
+
+	row := s.db.QueryRowContext(ctx, q, serviceName)
+
+	var i types.Service
+
+	var env *string
+	var command *string
+	var livenessProbe *string
+	var readinessProbe *string
+	var autoscale *string
+	var createdAt *string
+	var updatedAt *string
+
+	if err := row.Scan(
+		&i.Name,
+		&i.Image,
+		&i.Replicas,
+		&i.ContainerPort,
+		&i.ServicePort,
+		&env,
+		&command,
+		&i.CpuMillis,
+		&i.MemoryBytes,
+		&i.RestartPolicy,
+		&i.PullPolicy,
+		&livenessProbe,
+		&readinessProbe,
+		&autoscale,
+		&createdAt,
+		&updatedAt,
+	); err != nil {
+		return nil, err
+	}
+
+	if createdAt != nil {
+		value, err := parseTime(*createdAt)
+		if err != nil {
+			return nil, err
+		}
+
+		i.CreatedAt = value
+	}
+
+	if updatedAt != nil {
+		value, err := parseTime(*updatedAt)
+		if err != nil {
+			return nil, err
+		}
+		i.UpdatedAt = value
+	}
+
+	if env != nil {
+		if err := json.Unmarshal([]byte(*env), &i.Env); err != nil {
+			return nil, err
+		}
+	}
+
+	if command != nil {
+		if err := json.Unmarshal([]byte(*command), &i.Command); err != nil {
+			return nil, err
+		}
+	}
+
+	if readinessProbe != nil {
+		if err := json.Unmarshal([]byte(*readinessProbe), &i.ReadinessProbe); err != nil {
+			return nil, err
+		}
+	}
+
+	if livenessProbe != nil {
+		if err := json.Unmarshal([]byte(*livenessProbe), &i.LivenessProbe); err != nil {
+			return nil, err
+		}
+	}
+
+	if autoscale != nil {
+		if err := json.Unmarshal([]byte(*autoscale), &i.Autoscale); err != nil {
+			return nil, err
+		}
+	}
+
+	return &i, nil
 }
 
-func (s *SQLiteStorage) DeleteService() {
+func (s *SQLiteStorage) DeleteService(ctx context.Context, serviceName string) error {
+	q := "DELETE FROM services WHERE name=?;"
 
+	if _, err := s.db.ExecContext(ctx, q, serviceName); err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (s *SQLiteStorage) ListReplicas(ctx context.Context) ([]types.Replica, error) {
@@ -319,16 +647,82 @@ func (s *SQLiteStorage) ListReplicasByService(ctx context.Context, serviceName s
 	return replicas, nil
 }
 
-func (s *SQLiteStorage) GetReplica() {
+func (s *SQLiteStorage) GetReplica(ctx context.Context, replicaID int) (*types.Replica, error) {
+	q := "SELECT * FROM replicas WHERE id=?;"
 
+	row := s.db.QueryRowContext(ctx, q, replicaID)
+
+	var i types.Replica
+
+	var createdAt *string
+	var startedAt *string
+	var lastRescheduledAt *string
+
+	if err := row.Scan(
+		&i.ID,
+		&i.ServiceName,
+		&i.NodeName,
+		&i.ContainerID,
+		&i.HostPort,
+		&i.Status,
+		&i.Health,
+		&i.Ready,
+		&i.RestartCount,
+		&i.RescheduleCount,
+		&lastRescheduledAt,
+		&i.ExitCode,
+		&i.Message,
+		&createdAt,
+		&startedAt,
+	); err != nil {
+		return nil, err
+	}
+
+	if lastRescheduledAt != nil {
+		value, err := parseTime(*lastRescheduledAt)
+		if err != nil {
+			return nil, err
+		}
+		i.LastRescheduledAt = &value
+	}
+
+	if createdAt != nil {
+		value, err := parseTime(*createdAt)
+		if err != nil {
+			return nil, err
+		}
+		i.CreatedAt = value
+	}
+
+	if startedAt != nil {
+		value, err := parseTime(*startedAt)
+		if err != nil {
+			return nil, err
+		}
+		i.StartedAt = &value
+	}
+
+	return &i, nil
 }
 
-func (s *SQLiteStorage) UpsertReplica() {
+func (s *SQLiteStorage) DeleteReplica(ctx context.Context, replicaID int) error {
+	q := "DELETE FROM replicas WHERE id=?;"
 
+	if _, err := s.db.ExecContext(ctx, q, replicaID); err != nil {
+		return err
+	}
+
+	return nil
 }
 
-func (s *SQLiteStorage) DeleteReplica() {
+func (s *SQLiteStorage) AssignReplica(ctx context.Context, replicaID int, nodename string) error {
+	q := "UPDATE replicas SET node_name=?, status=? WHERE id=?;"
 
+	if _, err := s.db.ExecContext(ctx, q, nodename, types.Starting, replicaID); err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (s *SQLiteStorage) ListNodes(ctx context.Context) ([]types.Node, error) {
@@ -527,6 +921,48 @@ func (s *SQLiteStorage) RecordHeartBeat(ctx context.Context, nodeName string, he
 
 		return nil
 	})
+}
+
+func (s *SQLiteStorage) GetNodeResourceUsage(ctx context.Context) (map[string]NodeResource, error) {
+	q := "SELECT r.node_name, SUM(s.cpu_millis) as cpu_millis, SUM(s.memory_bytes) as memory_bytes FROM services s  INNER JOIN replicas r ON r.service_name=s.name WHERE r.status=? AND r.node_name IS NOT NULL GROUP BY r.node_name;"
+
+	rows, err := s.db.QueryContext(ctx, q, types.Running)
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	nodeResourceUsage := make(map[string]NodeResource)
+
+	for rows.Next() {
+		var nodeName string
+		var cpuMillis int64
+		var memoryBytes int64
+		if err := rows.Scan(
+			&nodeName,
+			&cpuMillis,
+			&memoryBytes,
+		); err != nil {
+			return nil, err
+		}
+
+		nodeResourceUsage[nodeName] = NodeResource{
+			CpuMillis:   cpuMillis,
+			MemoryBytes: memoryBytes,
+		}
+
+	}
+
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return nodeResourceUsage, nil
 }
 
 func (s *SQLiteStorage) InsertMetric() {

@@ -80,7 +80,7 @@ func DeleteNode(s storage.Storage, ctx context.Context, nodeName string) (int, e
 		return http.StatusInternalServerError, err
 	}
 
-	return http.StatusOK, nil
+	return http.StatusNoContent, nil
 }
 
 func NodeHeartBeat(s storage.Storage, ctx context.Context, nodeName string, heartBeat types.HeartBeat) (int, error) {

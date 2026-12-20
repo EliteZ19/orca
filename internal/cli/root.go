@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/EliteZ19/orca/internal/cli/get"
 	"github.com/spf13/cobra"
 )
 
@@ -28,7 +29,7 @@ func init() {
 
 	rootCmd.AddCommand(daemonCmd)
 	rootCmd.AddCommand(deployCmd)
-	rootCmd.AddCommand(getCmd)
+	rootCmd.AddCommand(get.GetCmd)
 	rootCmd.AddCommand(deleteCmd)
 	rootCmd.AddCommand(scaleCmd)
 	rootCmd.AddCommand(statusCmd)

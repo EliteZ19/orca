@@ -1,4 +1,4 @@
-package cli
+package get
 
 import (
 	"encoding/json"
@@ -12,36 +12,34 @@ import (
 )
 
 var (
-	getCmd = &cobra.Command{
-		Use: "get",
-		Short: "Get Info for the given object",
-		Long: `Get Info for the given object`,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			fmt.Println(cmd.Long)
-			return nil
-		},
-	}
-
 	nodeCmd = &cobra.Command{
-		Use: "nodes",
+		Use:   "nodes",
 		Short: "Get Node Info",
-		Long: `Get Node Info`,
+		Long:  `Get Node Info`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			server := "192.168.1.10:9001"
-			token := "abc@1324"
-			var err error
+			opts := &config.Options{}
+
 			if cmd.Flags().Changed("server") {
-				server, err = cmd.Flags().GetString("server")
+				server, err := cmd.Flags().GetString("server")
 				if err != nil {
 					return err
 				}
+				opts.Server = &server
 			}
+
 			if cmd.Flags().Changed("token") {
-				token, err = cmd.Flags().GetString("token")
+				token, err := cmd.Flags().GetString("token")
 				if err != nil {
 					return err
 				}
+				opts.Token = &token
 			}
+
+			cfg, err := config.LoadConfig(opts)
+			if err != nil {
+				return err
+			}
+
 			if cmd.Flags().Changed("name") {
 				nodeName, err := cmd.Flags().GetString("name")
 				if err != nil {
@@ -53,14 +51,14 @@ var (
 					return err
 				}
 
-				url := fmt.Sprintf("http://%s/api/v1/nodes/%s", server, nodeName)
+				url := fmt.Sprintf("http://%s/api/v1/nodes/%s", cfg.Client.Server, nodeName)
 
 				req, err := http.NewRequest("GET", url, nil)
 				if err != nil {
 					return err
 				}
 
-				req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", token))
+				req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", cfg.Client.Token))
 
 				res, err := http.DefaultClient.Do(req)
 				if err != nil {
@@ -73,7 +71,7 @@ var (
 					log.Printf("Invalid Node Name")
 					return nil
 				} else if res.StatusCode == 401 {
-					log.Printf("Error: Unauthorized — check --token or the token saved in config file, restart the node")
+					log.Printf("Error: Unauthorized — check --token or the token saved in config file")
 					return nil
 				} else if res.StatusCode > 399 {
 					log.Printf("Error: status code %d", res.StatusCode)
@@ -91,14 +89,14 @@ var (
 
 			} else {
 
-				url := fmt.Sprintf("http://%s/api/v1/nodes", server)
+				url := fmt.Sprintf("http://%s/api/v1/nodes", cfg.Client.Server)
 
 				req, err := http.NewRequest("GET", url, nil)
 				if err != nil {
 					return err
 				}
 
-				req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", token))
+				req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", cfg.Client.Token))
 
 				res, err := http.DefaultClient.Do(req)
 				if err != nil {
@@ -108,10 +106,10 @@ var (
 				defer res.Body.Close()
 
 				if res.StatusCode == 404 {
-					log.Printf("Invalid Node Name")
+					log.Printf("No Nodes Found")
 					return nil
 				} else if res.StatusCode == 401 {
-					log.Printf("Error: Unauthorized — check --token or the token saved in config file, restart the node")
+					log.Printf("Error: Unauthorized — check --token or the token saved in config file")
 					return nil
 				} else if res.StatusCode > 399 {
 					log.Printf("Error: status code %d", res.StatusCode)
@@ -133,7 +131,5 @@ var (
 )
 
 func init() {
-	getCmd.AddCommand(nodeCmd)
-
 	nodeCmd.Flags().StringP("name", "n", "", "Enter node name to get specific node's info")
 }

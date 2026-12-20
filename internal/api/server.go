@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/EliteZ19/orca/internal/scheduler"
 	"github.com/EliteZ19/orca/internal/storage"
 	"github.com/EliteZ19/orca/pkg/bitmap"
 )
@@ -39,6 +40,9 @@ func NewAPIServer(serverOpt ServerOptions) (*http.Server, error) {
 		storage: serverOpt.Storage,
 		portMap: serverOpt.PortMap,
 		token:   serverOpt.Token,
+		sched: &scheduler.Scheduler{
+			S: serverOpt.Storage,
+		},
 	}
 
 	mux.HandleFunc("GET /api/v1/ping", apiCfg.pingHandler)
@@ -48,6 +52,13 @@ func NewAPIServer(serverOpt ServerOptions) (*http.Server, error) {
 	mux.Handle("GET /api/v1/nodes", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.listNodesHandler)))
 	mux.Handle("GET /api/v1/nodes/{name}", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.getNodeHandler)))
 	mux.Handle("DELETE /api/v1/nodes/{name}", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.deleteNodeHandler)))
+	mux.Handle("POST /api/v1/services", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.deployServiceHandler)))
+	mux.Handle("GET /api/v1/services", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.listServicesHandler)))
+	mux.Handle("GET /api/v1/services/{name}", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.getServiceHandler)))
+	mux.Handle("DELETE /api/v1/services/{name}", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.deleteServiceHandler)))
+	mux.Handle("GET /api/v1/pods", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.listReplicasHandler)))
+	mux.Handle("GET /api/v1/pods/{id}", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.getReplicaHandler)))
+	mux.Handle("DELETE /api/v1/pods/{name}", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.deleteReplicaHandler)))
 
 	return server, nil
 }
