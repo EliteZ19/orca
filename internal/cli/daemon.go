@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -112,11 +113,22 @@ var (
 				}
 			}
 
+			wg := sync.WaitGroup{}
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				wg.Wait()
+			}()
+
+			wg.Go(func() {
+				liveness.LivenessLoop(ctx, storage)
+			})
+
 			cTime := time.Now()
 			graceTime := cTime.Add(3 * time.Second)
-			go proxy.ManageListners(ctx, storage, graceTime)
-
-			go liveness.LivenessLoop(ctx, storage)
+			wg.Go(func() {
+				proxy.ManageListners(ctx, storage, graceTime)
+			})
 
 			// NOTE: closing servers
 			<-ctx.Done()
@@ -126,6 +138,11 @@ var (
 
 			apiServer.Shutdown(shutdownCtx)
 			guiServer.Shutdown(shutdownCtx)
+
+			select {
+			case <-shutdownCtx.Done():
+			case <-done:
+			}
 
 			return nil
 		},

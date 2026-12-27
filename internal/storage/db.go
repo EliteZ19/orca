@@ -252,10 +252,31 @@ func (sTx *SQLTx) InsertReplica(ctx context.Context, replica types.Replica) (*ty
 }
 
 func (sTx *SQLTx) UpdateReplicaHeartBeat(ctx context.Context, replica types.Replica) error {
-	q := "UPDATE replicas SET status=?, health=?, ready=?, restart_count=? WHERE container_id=?;"
+	part1 := "UPDATE replicas SET container_id=?, host_port=?, "
+	part2 := "restart_count=?, exit_code=?, started_at=? WHERE id=?;"
 
-	if _, err := sTx.tx.ExecContext(ctx, q, replica.Status, replica.Health, replica.Ready, replica.RestartCount, *replica.ContainerID); err != nil {
-		return err
+	changeState := replica.Status != "" && replica.Health != ""
+	if changeState {
+		part1 += "status=?, health=?, ready=?, "
+	}
+
+	q := part1 + part2
+
+	var startedAt *string
+
+	if replica.StartedAt != nil {
+		value := formatTime(*replica.StartedAt)
+		startedAt = &value
+	}
+
+	if changeState {
+		if _, err := sTx.tx.ExecContext(ctx, q, replica.ContainerID, replica.HostPort, replica.Status, replica.Health, replica.Ready, replica.RestartCount, replica.ExitCode, startedAt, replica.ID); err != nil {
+			return err
+		}
+	} else {
+		if _, err := sTx.tx.ExecContext(ctx, q, replica.ContainerID, replica.HostPort, replica.RestartCount, replica.ExitCode, startedAt, replica.ID); err != nil {
+			return err
+		}
 	}
 
 	return nil
@@ -575,6 +596,82 @@ func (s *SQLiteStorage) ListReplicasByService(ctx context.Context, serviceName s
 	q := "SELECT * FROM replicas WHERE service_name=? ORDER BY created_at;"
 
 	rows, err := s.db.QueryContext(ctx, q, serviceName)
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	var replicas []types.Replica
+
+	for rows.Next() {
+		var createdAt *string
+		var startedAt *string
+		var lastRescheduledAt *string
+		var i types.Replica
+
+		if err := rows.Scan(
+			&i.ID,
+			&i.ServiceName,
+			&i.NodeName,
+			&i.ContainerID,
+			&i.HostPort,
+			&i.Status,
+			&i.Health,
+			&i.Ready,
+			&i.RestartCount,
+			&i.RescheduleCount,
+			&lastRescheduledAt,
+			&i.ExitCode,
+			&i.Message,
+			&createdAt,
+			&startedAt,
+		); err != nil {
+			return nil, err
+		}
+
+		if lastRescheduledAt != nil {
+			value, err := parseTime(*lastRescheduledAt)
+			if err != nil {
+				return nil, err
+			}
+			i.LastRescheduledAt = &value
+		}
+
+		if createdAt != nil {
+			value, err := parseTime(*createdAt)
+			if err != nil {
+				return nil, err
+			}
+			i.CreatedAt = value
+		}
+
+		if startedAt != nil {
+			value, err := parseTime(*startedAt)
+			if err != nil {
+				return nil, err
+			}
+			i.StartedAt = &value
+		}
+
+		replicas = append(replicas, i)
+	}
+
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return replicas, nil
+}
+
+func (s *SQLiteStorage) ListReplicasByNode(ctx context.Context, nodeName string) ([]types.Replica, error) {
+	q := "SELECT * FROM replicas WHERE node_name=? ORDER BY created_at;"
+
+	rows, err := s.db.QueryContext(ctx, q, nodeName)
 	if err != nil {
 		return nil, err
 	}

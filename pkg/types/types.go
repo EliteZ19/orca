@@ -143,3 +143,8 @@ type HeartBeat struct {
 	DockerOk bool      `json:"docker_ok"`
 	Replicas []Replica `json:"replicas"`
 }
+
+type WorkResponse struct {
+	Services map[string]Service `json:"services"`
+	Replicas map[int]Replica    `json:"replicas"`
+}

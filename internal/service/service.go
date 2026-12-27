@@ -39,13 +39,25 @@ func ListServices(s storage.Storage, ctx context.Context) ([]types.Service, int,
 	return services, http.StatusOK, nil
 }
 
-func DeleteService(s storage.Storage, ctx context.Context, serviceName string) (int, error) {
+func DeleteService(s storage.Storage, ctx context.Context, serviceName string, portMap *bitmap.Bitmap) (int, error) {
+
+	service, err := s.GetService(ctx, serviceName)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return http.StatusNotFound, nil
+		}
+		return http.StatusInternalServerError, err
+	}
 
 	if err := s.DeleteService(ctx, serviceName); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return http.StatusNotFound, nil
 		}
 		return http.StatusInternalServerError, err
+	}
+
+	if service.ServicePort != nil {
+		portMap.MarkFree(*service.ServicePort - 30000)
 	}
 
 	return http.StatusNoContent, nil

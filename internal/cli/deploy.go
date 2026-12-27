@@ -73,7 +73,7 @@ var (
 			if memory <= 0 {
 				return fmt.Errorf("Memory bytes cannot be 0 or -ve")
 			}
-			service.MemoryBytes = memory
+			service.MemoryBytes = memory * 1048576
 
 			if cmd.Flags().Changed("command") {
 				command, err := cmd.Flags().GetStringSlice("command")
@@ -92,7 +92,7 @@ var (
 					return err
 				}
 				if len(env) == 0 {
-					return fmt.Errorf("Commands cannot be empty, don't use the flag to use default container commands")
+					return fmt.Errorf("Environment varaibles cannot be empty, don't use the flag to use default container commands")
 				}
 				envMap := make(map[string]string)
 				for _, pair := range env {

@@ -59,6 +59,7 @@ func NewAPIServer(serverOpt ServerOptions) (*http.Server, error) {
 	mux.Handle("GET /api/v1/pods", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.listReplicasHandler)))
 	mux.Handle("GET /api/v1/pods/{id}", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.getReplicaHandler)))
 	mux.Handle("DELETE /api/v1/pods/{name}", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.deleteReplicaHandler)))
+	mux.Handle("GET /api/v1/work/{name}", apiCfg.middlewareAuth(http.HandlerFunc(apiCfg.getWorkHandler)))
 
 	return server, nil
 }

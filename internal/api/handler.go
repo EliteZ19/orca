@@ -65,6 +65,21 @@ func (cfg *apiConfig) middlewareAuth(next http.Handler) http.Handler {
 	})
 }
 
+func (cfg *apiConfig) getWorkHandler(w http.ResponseWriter, r *http.Request) {
+	nodeName := r.PathValue("name")
+
+	payload, code, err := service.GetNodeWork(cfg.storage, r.Context(), nodeName)
+	if err != nil {
+		log.Printf("%v", err)
+	} else if payload == nil {
+		payload := []byte("{}")
+		sendReponse(w, code, payload)
+		return
+	}
+
+	sendReponse(w, code, payload)
+}
+
 func (cfg *apiConfig) listServicesHandler(w http.ResponseWriter, r *http.Request) {
 
 	payload, code, err := service.ListServices(cfg.storage, r.Context())
@@ -110,7 +125,7 @@ func (cfg *apiConfig) deployServiceHandler(w http.ResponseWriter, r *http.Reques
 func (cfg *apiConfig) deleteServiceHandler(w http.ResponseWriter, r *http.Request) {
 	serviceName := r.PathValue("name")
 
-	code, err := service.DeleteService(cfg.storage, r.Context(), serviceName)
+	code, err := service.DeleteService(cfg.storage, r.Context(), serviceName, cfg.portMap)
 	if err != nil {
 		log.Printf("%v", err)
 	}

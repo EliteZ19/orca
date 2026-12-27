@@ -103,3 +103,35 @@ func NodeHeartBeat(s storage.Storage, ctx context.Context, nodeName string, hear
 
 	return http.StatusOK, nil
 }
+
+func GetNodeWork(s storage.Storage, ctx context.Context, nodeName string) (*types.WorkResponse, int, error) {
+
+	replicas, err := s.ListReplicasByNode(ctx, nodeName)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, http.StatusNotFound, nil
+		}
+		return nil, http.StatusInternalServerError, err
+	}
+
+	response := &types.WorkResponse{
+		Services: make(map[string]types.Service),
+		Replicas: make(map[int]types.Replica),
+	}
+
+	for _, replica := range replicas {
+		service, err := s.GetService(ctx, replica.ServiceName)
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
+
+		if _, ok := response.Services[service.Name]; !ok {
+			response.Services[service.Name] = *service
+		}
+
+		response.Replicas[replica.ID] = replica
+
+	}
+
+	return response, http.StatusOK, nil
+}
